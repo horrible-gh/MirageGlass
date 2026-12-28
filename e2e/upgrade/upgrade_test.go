@@ -172,7 +172,7 @@ func decodeFiles(t *testing.T, decks string) {
 
 func readAsset(t *testing.T, migration string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(testkit.ProjectRoot(t), "server", "sql", "migrations", "sqlite", migration))
+	data, err := os.ReadFile(filepath.Join(testkit.ProjectRoot(t), "internal", "db", "sql", "migrations", "sqlite", migration))
 	if err != nil {
 		t.Fatal(err)
 	}

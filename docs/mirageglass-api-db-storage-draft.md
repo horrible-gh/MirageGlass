@@ -154,7 +154,7 @@ There is no automatic regrouping, name cleanup, or data deletion. Follow the
 [upgrade and organization sequence](automation.md#upgrading-and-organizing-existing-decks)
 before reorganizing a live library.
 
-All parameterized application SQL stays in `server/sql/queries/queries.json`.
+All parameterized application SQL stays in `internal/db/sql/queries/queries.json`.
 The executable embeds that file and the migrations.
 
 ## Serving and caching
@@ -184,12 +184,4 @@ pagination, responsive layout, session renewal, and viewer races. Run:
 ```bash
 go vet ./...
 go test ./...
-```
-
-While the previous Python server is kept for comparison, its tests also run:
-
-```bash
-python -m pip install -r requirements-dev.txt
-python -m playwright install chromium
-python -m pytest -q
 ```

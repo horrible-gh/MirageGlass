@@ -108,7 +108,7 @@ func TestStaticFiles(t *testing.T) {
 	expectBody(t, app.Get(t, "/static/missing.js"), 404, `{"detail":"Not Found"}`)
 	expectStatus(t, app.Get(t, "/static/"), 404)
 	expectStatus(t, app.Get(t, "/static/locales"), 404)
-	expectStatus(t, app.Get(t, "/static/%2e%2e/server/config.py"), 404)
+	expectStatus(t, app.Get(t, "/static/%2e%2e/main.go"), 404)
 	expectStatus(t, app.Get(t, "/static/index.html"), 200)
 	expectStatus(t, app.Do(t, "HEAD", "/static/app.css", nil, nil), 200)
 	expectStatus(t, app.Do(t, "POST", "/static/app.css", nil, nil), 405)

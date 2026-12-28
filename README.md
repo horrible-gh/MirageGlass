@@ -104,7 +104,7 @@ Check these before step 4:
 
 ### Going back
 
-The executable adds no database migration to an up-to-date installation, so the Python server can use the same `storage/` again. Stop `mirageglass` and start the Python server the way you started it before, in the same folder. Keep the old program files and their environment until you no longer need this. Restore the backup only if data is damaged: it does not contain anything uploaded after it was taken.
+The executable adds no database migration to an up-to-date installation, so the Python server can use the same `storage/` again. This repository no longer contains it: use your previous installation, or check out commit `2ac58fd`, the last one before the executable. Stop `mirageglass` and start the Python server the way you started it before, in the same folder. Keep the old program files and their environment until you no longer need this. Restore the backup only if data is damaged: it does not contain anything uploaded after it was taken.
 
 ## Looking up the usage guide
 
@@ -254,20 +254,18 @@ current contract.
 ## Project layout
 
 ```text
-main.go, assets.go    Entry point; embeds web/ and server/sql/
+main.go, assets.go    Entry point; embeds web/ and internal/db/sql/
 internal/
   cli/                Command line: serve, token, set port
   config/             Environment variables and .env
   auth/               Operation token and console sessions
   httpapi/            Routes, usage guide, OpenAPI specification, viewer
   store/              Database access
-  db/                 SQLite connection and migrations
+  db/                 SQLite connection, named queries, and migrations
   files/              ZIP validation, extraction, and storage paths
   thumb/              Thumbnail capture with an installed browser
   testkit/            Test server and browser helpers
   repocheck/          Rules for documentation and sources
-server/sql/           Named queries and SQLite migrations (embedded)
-server/*.py, tests/   Previous Python server and its tests, kept for comparison
 web/index.html        Console shell
 web/*.css, web/*.js   Library, shared UI, and viewer modules served at /static/
 web/locales/ko.js     Console labels

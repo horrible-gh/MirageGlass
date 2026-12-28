@@ -408,6 +408,80 @@ func TestNewVersionSwitchesTheSharedLink(t *testing.T) {
 	}
 }
 
+func TestOrganizingDecksKeepsLinksAndTheDeckList(t *testing.T) {
+	app := startDecks(t, testkit.Options{})
+	id := app.create(page(t, "first version"), "organize-1")
+	app.add(id, page(t, "second version"), "organize-2")
+	app.create(page(t, "another deck"), "organize-3")
+	listed := func() []store.PublicDeck {
+		t.Helper()
+		var list struct{ Items []store.PublicDeck }
+		app.get("/api/v1/decks", 200).JSON(t, &list)
+		return list.Items
+	}
+	order := func() (ids []string) {
+		t.Helper()
+		for _, deck := range listed() {
+			ids = append(ids, deck.ID)
+		}
+		return ids
+	}
+	wantOrder, versions := order(), string(app.get("/api/v1/decks/"+id+"/versions", 200).Body)
+	if len(wantOrder) != 2 {
+		t.Fatalf("decks %v", wantOrder)
+	}
+	unchanged := func(after string) {
+		t.Helper()
+		app.expectText("/v/"+id+"/", "second version")
+		app.expectText("/v/"+id+"/v1/", "first version")
+		expectBody(t, app.Get(t, "/api/v1/decks/"+id+"/versions"), 200, versions)
+		if got := order(); !slices.Equal(got, wantOrder) {
+			t.Errorf("deck list after %s: %v, want %v", after, got, wantOrder)
+		}
+	}
+	createGroup := func(body map[string]any) string {
+		t.Helper()
+		var group store.Group
+		app.send("POST", "/api/v1/groups", body, 201).JSON(t, &group)
+		return group.ID
+	}
+
+	parent := createGroup(map[string]any{"name": "Parent"})
+	child := createGroup(map[string]any{"name": "Child", "parent_id": parent})
+	app.send("POST", "/api/v1/decks/"+id+"/move", map[string]any{"group_id": child, "index": 0}, 200)
+	unchanged("moving the deck")
+	app.send("POST", "/api/v1/groups/"+child+"/move", map[string]any{"index": 0, "parent_id": nil}, 200)
+	unchanged("moving its group")
+	app.send("POST", "/api/v1/decks/move", map[string]any{"deck_ids": []string{id}, "group_id": nil, "index": 0}, 200)
+	app.send("DELETE", "/api/v1/groups/"+child, nil, 204)
+	unchanged("deleting its group")
+
+	// The viewer was opened above, but only an explicit visit is recorded.
+	if deck := app.deck(app.get("/api/v1/decks/"+id, 200)); deck.LastViewedAt != nil || deck.Favorite {
+		t.Errorf("before the visit: %+v", deck)
+	}
+	app.send("PUT", "/api/v1/decks/"+id+"/favorite", map[string]any{"favorite": true}, 200)
+	visited := app.deck(app.send("POST", "/api/v1/decks/"+id+"/visit", nil, 200)).LastViewedAt
+	if visited == nil {
+		t.Fatal("the visit has no time")
+	}
+	reads := []store.PublicDeck{app.deck(app.get("/api/v1/decks/"+id, 200))}
+	for _, deck := range listed() {
+		if deck.ID == id {
+			reads = append(reads, deck)
+		}
+	}
+	for _, deck := range reads {
+		if !deck.Favorite || deck.LastViewedAt == nil || *deck.LastViewedAt != *visited {
+			t.Errorf("after the visit: %+v", deck)
+		}
+	}
+	if len(reads) != 2 {
+		t.Errorf("the deck was read %d times", len(reads))
+	}
+	unchanged("the favorite and the visit")
+}
+
 func TestFailedUploadLeavesTheActiveVersion(t *testing.T) {
 	broken := false
 	app := startDecks(t, testkit.Options{Capture: func(htmlPath, pngPath string, settings *config.Settings) bool {

@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	queriesFile   = "server/sql/queries/queries.json"
-	migrationsDir = "server/sql/migrations/sqlite"
+	queriesFile   = "internal/db/sql/queries/queries.json"
+	migrationsDir = "internal/db/sql/migrations/sqlite"
 
 	// Python's sqlite3 module waits five seconds for a locked database.
 	busyTimeoutMS = 5000

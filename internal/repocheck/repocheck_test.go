@@ -83,10 +83,10 @@ var hangul = regexp.MustCompile(`[\x{AC00}-\x{D7A3}\x{3130}-\x{318F}\x{1100}-\x{
 
 var (
 	suffixes = []string{
-		".go", ".mod", ".py", ".md", ".html", ".css", ".js", ".json", ".sql",
+		".go", ".mod", ".md", ".html", ".css", ".js", ".json", ".sql",
 		".txt", ".yml", ".yaml", ".example",
 	}
-	ignoredFolders = []string{"storage", ".venv", ".git", "__pycache__", "node_modules"}
+	ignoredFolders = []string{"storage", ".git", "node_modules"}
 	// Documents that the workflow tool puts into the root folder.
 	workflowDocument = regexp.MustCompile(`^[A-Z]{1,3}\d{4}\.md$`)
 )

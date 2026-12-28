@@ -7,7 +7,8 @@ idempotency key. Organization never requires a browser session or a UI click.
 ## Connection and discovery
 
 Read `GET /api/v1/help` for the task guide and `GET /openapi.json` for the
-machine-readable schema. Use the existing operation token on every write:
+machine-readable schema. Use the existing operation token on every write
+(`mirageglass token` prints it):
 
 ```python
 import os
@@ -154,8 +155,12 @@ deck and its version files.
 
 ## Upgrading and organizing existing decks
 
+To move an installation of the Python server to the executable, first follow
+[the upgrade steps](../README.md#upgrading-from-the-python-server).
+
 1. Before upgrading, stop writes and take a recoverable copy of the complete
-   configured `MIRAGEGLASS_STORAGE` directory, including `mirageglass.db` and
+   storage directory (`storage/` next to the executable, or
+   `MIRAGEGLASS_STORAGE`), including `mirageglass.db` and
    `decks/`. Stop the server while copying so database and archive files represent
    the same point in time. A library JSON export alone cannot restore source
    archives or version history.

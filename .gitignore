@@ -4,3 +4,8 @@ __pycache__/
 .venv/
 storage/
 .env
+
+# Build output.
+/mirageglass
+/mirageglass.exe
+/dist/

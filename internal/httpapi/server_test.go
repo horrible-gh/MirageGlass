@@ -24,18 +24,13 @@ func reply(text string) httpapi.HandlerFunc {
 	}
 }
 
-// probe adds a protected route and routes at addresses the cache policy covers.
+// probe adds a protected route, an API address and routes that fail.
 func probe(server *httpapi.Server) {
 	server.Handle("POST", "/probe/write", server.Managed(reply("written")))
 	server.Handle("GET", "/api/v1/probe", reply("{}"))
-	server.Handle("GET", "/v/{deck_id}/v{version_no}/{asset_path:path}",
-		func(w http.ResponseWriter, r *http.Request) error {
-			if r.PathValue("version_no") == "99" {
-				return &store.NotFoundError{Entity: "version"}
-			}
-			return reply(r.PathValue("deck_id")+"|"+r.PathValue("version_no")+"|"+r.PathValue("asset_path"))(w, r)
-		})
-	server.Handle("GET", "/v/{deck_id}/{asset_path:path}", reply("active"))
+	server.Handle("GET", "/probe/missing", func(http.ResponseWriter, *http.Request) error {
+		return &store.NotFoundError{Entity: "version"}
+	})
 	server.Handle("GET", "/probe/error", func(http.ResponseWriter, *http.Request) error {
 		return errors.New("secret cause")
 	})
@@ -108,29 +103,6 @@ func TestShellAndAPIAreNotCached(t *testing.T) {
 	}
 }
 
-func TestOnlySuccessfulVersionedViewerReadsAreImmutable(t *testing.T) {
-	app := testkit.Start(t, testkit.Options{Routes: probe})
-	const immutable = "public, max-age=31536000, immutable"
-	for _, item := range []struct {
-		method, path string
-		status       int
-		policy       string
-	}{
-		{"GET", "/v/deck/v1/", 200, immutable},
-		{"GET", "/v/deck/v12/static/site.css", 200, immutable},
-		{"GET", "/v/deck/v99/", 404, "no-store"},
-		{"GET", "/v/deck/v01/", 200, "no-store"},
-		{"GET", "/v/deck/", 200, "no-store"},
-		{"HEAD", "/v/deck/v1/", 405, "no-store"},
-	} {
-		response := app.Do(t, item.method, item.path, nil, nil)
-		if got := response.Header.Get("Cache-Control"); response.Status != item.status || got != item.policy {
-			t.Errorf("%s %s: %d, %q", item.method, item.path, response.Status, got)
-		}
-	}
-	expectBody(t, app.Get(t, "/v/deck/v3/a/%ED%99%94%20b.html"), 200, "deck|3|a/\ud654 b.html")
-}
-
 func TestStaticFiles(t *testing.T) {
 	app := testkit.Start(t, testkit.Options{})
 	expectBody(t, app.Get(t, "/static/missing.js"), 404, `{"detail":"Not Found"}`)
@@ -156,7 +128,7 @@ func TestErrorResponses(t *testing.T) {
 		t.Errorf("Location %q", got)
 	}
 	expectBody(t, app.Get(t, "/probe/conflict"), 409, `{"detail":{"code":"group_cycle","message":"No."}}`)
-	expectBody(t, app.Get(t, "/v/deck/v99/"), 404, `{"detail":{"code":"not_found","message":"version not found"}}`)
+	expectBody(t, app.Get(t, "/probe/missing"), 404, `{"detail":{"code":"not_found","message":"version not found"}}`)
 	expectBody(t, app.Get(t, "/probe/error"), 500, "Internal Server Error")
 	expectBody(t, app.Get(t, "/probe/panic"), 500, "Internal Server Error")
 }

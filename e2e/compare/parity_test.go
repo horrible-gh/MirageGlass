@@ -495,6 +495,7 @@ func compareRejectedUploads(t *testing.T, p *pair) {
 	}
 
 	// The key of a failed registration can be used again.
+	nextSecond()
 	p.run(t, step{
 		name: "register with the key of a rejected upload", method: "POST", path: "/api/v1/decks", archive: pageZip(t, page),
 		fields: map[string]string{"name": "Second try", "idempotency_key": "rejected-0"}, save: "retried", want: 201,

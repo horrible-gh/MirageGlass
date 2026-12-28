@@ -16,13 +16,17 @@ concurrency:
 jobs:
   regression:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       MIRAGEGLASS_TEST_SCREENSHOTS: /tmp/mirageglass-ui
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+          check-latest: true
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
@@ -32,6 +36,7 @@ jobs:
             requirements-dev.txt
       - name: Install test dependencies
         run: python -m pip install -r requirements-dev.txt
+      # The Go tests use an installed browser or this Chromium.
       - name: Install Chromium
         run: |
           python -m playwright install --with-deps chromium
@@ -39,6 +44,14 @@ jobs:
       - name: Check browser script syntax
         run: |
           for script in web/*.js web/locales/*.js; do node --check "$script"; done
+      - name: Vet Go sources
+        run: go vet ./...
+      - name: Build both executables
+        run: go run ./tools/release -check
+      - name: Run Go tests
+        run: go test ./...
+        env:
+          MIRAGEGLASS_TEST_SCREENSHOTS: /tmp/mirageglass-ui/go
       - name: Run API and connected browser regressions
         run: python -m pytest -q --tb=short --junitxml=/tmp/mirageglass-tests.xml
       - name: Retain test results and rendered screens
@@ -51,3 +64,68 @@ jobs:
             /tmp/mirageglass-ui/
           if-no-files-found: warn
           retention-days: 7
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+          check-latest: true
+      - name: Run Go tests
+        run: go test ./internal/...
+      - name: Build the executable
+        run: go run ./tools/release -target windows/amd64
+      - name: Register and read a deck with the executable in an empty folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'mirageglass-smoke')).FullName
+          Copy-Item dist/mirageglass.exe $folder
+          $program = Join-Path $folder 'mirageglass.exe'
+          $log = Join-Path $env:RUNNER_TEMP 'mirageglass.log'
+          $errorLog = Join-Path $env:RUNNER_TEMP 'mirageglass-error.log'
+          $server = Start-Process -FilePath $program -ArgumentList '--port', '8123' -PassThru `
+            -RedirectStandardOutput $log -RedirectStandardError $errorLog
+          try {
+            $base = 'http://127.0.0.1:8123'
+            $ready = $false
+            foreach ($attempt in 1..60) {
+              if ($server.HasExited) { break }
+              try {
+                Invoke-RestMethod "$base/healthz" | Out-Null
+                $ready = $true
+                break
+              } catch {
+                Start-Sleep -Seconds 1
+              }
+            }
+            if (-not $ready) { throw 'The server did not start.' }
+            foreach ($name in '.env', 'storage') {
+              if (-not (Test-Path (Join-Path $folder $name))) { throw "$name is not next to the executable." }
+            }
+
+            $token = (& $program token).Trim()
+            $page = Join-Path $env:RUNNER_TEMP 'index.html'
+            Set-Content -Path $page -Value '<h1>Windows smoke deck</h1>'
+            $archive = Join-Path $env:RUNNER_TEMP 'deck.zip'
+            Compress-Archive -Path $page -DestinationPath $archive
+            $form = @{ file = Get-Item $archive; name = 'windows-smoke'; idempotency_key = 'windows-smoke-1' }
+            $deck = Invoke-RestMethod -Method Post -Uri "$base/api/v1/decks" -Form $form `
+              -Headers @{ Authorization = "Bearer $token" } -StatusCodeVariable status
+            if ($status -ne 201) { throw "Registration answered $status." }
+
+            $stored = Invoke-RestMethod "$base/api/v1/decks/$($deck.id)"
+            if ($stored.name -ne 'windows-smoke') { throw "Unexpected deck: $($stored | ConvertTo-Json)" }
+            $view = Invoke-WebRequest "$base/v/$($deck.id)/"
+            if ($view.Content -notmatch 'Windows smoke deck') { throw 'The viewer does not show the deck.' }
+          } finally {
+            if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+            Get-Content $log, $errorLog
+          }

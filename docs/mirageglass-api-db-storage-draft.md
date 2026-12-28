@@ -155,8 +155,7 @@ There is no automatic regrouping, name cleanup, or data deletion. Follow the
 before reorganizing a live library.
 
 All parameterized application SQL stays in `server/sql/queries/queries.json`.
-The sqloader configuration key is `sqloder`; the installed package/import is
-`sqloader`, pinned in `requirements.txt`.
+The executable embeds that file and the migrations.
 
 ## Serving and caching
 
@@ -181,6 +180,13 @@ screen contracts, authorization, concurrent organization, atomic rollback,
 bulk retry order, metadata persistence, and immutable viewer caching. Connected
 browser tests exercise actual API-backed organization, favorites migration,
 pagination, responsive layout, session renewal, and viewer races. Run:
+
+```bash
+go vet ./...
+go test ./...
+```
+
+While the previous Python server is kept for comparison, its tests also run:
 
 ```bash
 python -m pip install -r requirements-dev.txt

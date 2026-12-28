@@ -37,8 +37,7 @@ def test_readme_warns_about_multipart_encoding(readme):
 
 
 def test_readme_documents_env_loading_rule(readme):
-    assert "load_dotenv" in readme
-    assert "override=False" in readme
+    assert "Variables already set in the environment take precedence over `.env`" in readme
 
 
 def test_readme_points_at_the_help_endpoint(readme):

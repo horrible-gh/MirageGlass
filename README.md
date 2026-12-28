@@ -18,17 +18,93 @@ MirageGlass is a self-hosted viewer and version manager for HTML presentation de
 
 ## Quick start
 
+MirageGlass is a single executable for Linux (amd64) and Windows (amd64). It needs no Python, Node, or separate web files.
+
+1. Download `mirageglass` (Linux) or `mirageglass.exe` (Windows) from the GitHub Releases page of this repository and put it in a folder of its own.
+2. Run it.
+
 ```bash
-pip install -r requirements.txt
-python -m playwright install chromium
-cp .env.example .env
-# Set MIRAGEGLASS_TOKEN in .env.
-uvicorn server.main:app --port 8100
+chmod +x mirageglass
+./mirageglass
 ```
 
-MirageGlass creates `storage/` on first start and applies database migrations automatically through `auto_migration: true`.
+```powershell
+.\mirageglass.exe
+```
 
-`server/config.py` loads `.env` with `load_dotenv()`. Variables already exported in the environment take precedence because dotenv loading uses `override=False`.
+3. Open <http://127.0.0.1:8100/>.
+
+On the first start MirageGlass creates `.env` and `storage/` next to the executable, whichever directory you start it from. `.env` holds a newly generated operation token; `storage/` holds the database and the decks. Moving the folder moves both.
+
+Automation needs the token. Print it with:
+
+```bash
+./mirageglass token
+```
+
+On Windows the commands are the same with `.\mirageglass.exe`.
+
+| Command | Effect |
+| --- | --- |
+| `mirageglass` | Start the server |
+| `mirageglass --host 0.0.0.0 --port 8200` | Start on another address or port, for this run |
+| `mirageglass token` | Print the current token |
+| `mirageglass token --new` | Replace the token saved in `.env`; restart to apply |
+| `mirageglass set port 8200` | Save the port in `.env`; restart to apply |
+| `mirageglass --version` | Print the version |
+
+Stop the server with Ctrl+C or `SIGTERM`; requests in progress are finished first.
+
+Each release also has `SHA256SUMS` to verify the download (`sha256sum -c SHA256SUMS --ignore-missing`) and `THIRD_PARTY_NOTICES` with the licenses of the software inside the executable.
+
+### Thumbnails
+
+Thumbnails are captured with a browser already installed on the machine: Chrome, Chromium, or Edge, or else a Chromium that Playwright downloaded earlier. Set `MIRAGEGLASS_BROWSER` to use a particular one. The start-up log says whether thumbnails are on. Without a browser, registration still succeeds and the card shows a gray icon.
+
+## Configuration
+
+Nothing has to be configured. Every setting is a `MIRAGEGLASS_*` environment variable or a line in the `.env` file next to the executable ([.env.example](.env.example) shows the format).
+
+Variables already set in the environment take precedence over `.env`, and `--host` and `--port` take precedence over both. An empty `MIRAGEGLASS_TOKEN` variable does not replace a token saved in `.env`.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MIRAGEGLASS_TOKEN` | generated | Operation token for writes |
+| `MIRAGEGLASS_HOST` | `127.0.0.1` | Listening address |
+| `MIRAGEGLASS_PORT` | `8100` | Listening port |
+| `MIRAGEGLASS_STORAGE` | `storage` | Storage folder; a relative path starts at the executable's folder |
+| `MIRAGEGLASS_MAX_ZIP_BYTES` | `209715200` | Largest accepted archive |
+| `MIRAGEGLASS_MAX_ENTRIES` | `5000` | Most entries in an archive |
+| `MIRAGEGLASS_MAX_TOTAL_BYTES` | `524288000` | Largest extracted total |
+| `MIRAGEGLASS_MAX_ENTRY_BYTES` | `104857600` | Largest extracted file |
+| `MIRAGEGLASS_CAPTURE_WIDTH` | `1280` | Thumbnail capture width |
+| `MIRAGEGLASS_CAPTURE_HEIGHT` | `800` | Thumbnail capture height |
+| `MIRAGEGLASS_CAPTURE_TIMEOUT_MS` | `20000` | Thumbnail capture time limit |
+| `MIRAGEGLASS_BROWSER` | found automatically | Browser used for thumbnails |
+| `MIRAGEGLASS_CONSOLE_WRITE` | `true` | Allow writes from the browser console |
+| `MIRAGEGLASS_CONSOLE_SESSION_TTL_SECONDS` | `3600` | Console session lifetime (at least 60) |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1,::1` | Proxies whose `X-Forwarded-Proto` is trusted |
+
+## Upgrading from the Python server
+
+The executable uses the same `storage/`, database, and `.env` as the Python server. Decks, versions, groups, order, favorites, recent visits, notes, thumbnails, and shared links are kept.
+
+1. Stop the server.
+2. Back up `storage/` and `.env` to a place outside the installation folder. If `MIRAGEGLASS_STORAGE` points elsewhere, back up that folder.
+3. Put the executable in the folder that holds `storage/` and `.env` (the project folder of the Python installation).
+4. Run it, then open the console and one of your existing viewer links.
+
+Check these before step 4:
+
+- Options you passed to `uvicorn` are not read from anywhere. Pass `--host` and `--port` to `mirageglass`, or set `MIRAGEGLASS_HOST` and `MIRAGEGLASS_PORT`. Replace `--forwarded-allow-ips` with `FORWARDED_ALLOW_IPS`.
+- A relative `MIRAGEGLASS_STORAGE` now starts at the executable's folder, not at the working directory.
+- A service definition has to start the executable instead of the Python command. Variables it exports still apply.
+- The existing token is kept. `.env` becomes readable by its owner only, so run MirageGlass as the account that owns it.
+- Reload console pages that were left open.
+
+### Going back
+
+The executable adds no database migration to an up-to-date installation, so the Python server can use the same `storage/` again. This repository no longer contains it: use your previous installation, or check out commit `2ac58fd`, the last one before the executable. Stop `mirageglass` and start the Python server the way you started it before, in the same folder. Keep the old program files and their environment until you no longer need this. Restore the backup only if data is damaged: it does not contain anything uploaded after it was taken.
 
 ## Looking up the usage guide
 
@@ -45,6 +121,8 @@ Multipart fields **must be sent as UTF-8**. For automation, use `requests` so be
 ```python
 import requests
 
+token = "..."  # the value printed by: mirageglass token
+
 r = requests.post(
     "http://127.0.0.1:8100/api/v1/decks",
     headers={"Authorization": f"Bearer {token}"},
@@ -60,6 +138,7 @@ A new registration returns `201`. Reusing the same `idempotency_key` returns the
 For manual checks with curl, keep the name ASCII-only unless the console is confirmed to use UTF-8:
 
 ```bash
+export MIRAGEGLASS_TOKEN="$(./mirageglass token)"
 curl -X POST http://127.0.0.1:8100/api/v1/decks \
   -H "Authorization: Bearer $MIRAGEGLASS_TOKEN" \
   -F "file=@deck.zip" \
@@ -175,24 +254,42 @@ current contract.
 ## Project layout
 
 ```text
-server/
-  main.py            FastAPI application and lifespan setup
-  config.py          Environment settings and database initialization
-  api.py             Deck, version, viewer, download, manifest, and help routes
-  repository.py      Database access through sqloader
-  storage.py         ZIP validation, extraction, and path resolution
-  thumbnail.py       Playwright thumbnail capture
-  sql/
-    queries/queries.json
-    migrations/sqlite/
-web/index.html       Console shell
+main.go, assets.go    Entry point; embeds web/ and internal/db/sql/
+internal/
+  cli/                Command line: serve, token, set port
+  config/             Environment variables and .env
+  auth/               Operation token and console sessions
+  httpapi/            Routes, usage guide, OpenAPI specification, viewer
+  store/              Database access
+  db/                 SQLite connection, named queries, and migrations
+  files/              ZIP validation, extraction, and storage paths
+  thumb/              Thumbnail capture with an installed browser
+  testkit/            Test server and browser helpers
+  repocheck/          Rules for documentation and sources
+web/index.html        Console shell
 web/*.css, web/*.js   Library, shared UI, and viewer modules served at /static/
 web/locales/ko.js     Console labels
-docs/automation.md   API-only organization and editing examples
-assets/images/       Documentation images
-requirements.txt     Runtime dependencies
-.env.example         Configuration template
+tools/release/        Builds the executables, checksums, and license notices
+docs/                 Automation examples and the API, database, and storage contract
+assets/images/        Documentation images
+.env.example          Optional configuration template
 ```
+
+## Building and testing
+
+Building needs Go 1.26 or newer and no C compiler.
+
+```bash
+go run ./tools/release                        # Linux and Windows executables in dist/
+go run ./tools/release -target linux/amd64    # one of them
+go run ./tools/release -check                 # build, verify the format, delete
+go vet ./...
+go test ./...
+```
+
+To try a change, build with `go build` and run the resulting executable. `go run .` builds into a temporary folder, so `.env` and `storage/` would be created there.
+
+Pushing a `v*` tag that matches the program version publishes a release.
 
 ## Storage layout
 
@@ -206,12 +303,10 @@ storage/
 
 ## Operational notes
 
-- The sqloader configuration key is spelled `sqloder`, matching the library.
-- The package and import name is `sqloader`; its upstream repository is `py_sqloader`.
-- Use an isolated virtual environment and install the versions in `requirements.txt`. The older `sqloader` 0.2.15 release has an incompatible `sqloader.init` import.
 - `/v/{id}` and `/v/{id}/v{n}` redirect with `307` to their trailing-slash forms. The trailing slash is required for relative deck assets to resolve correctly.
 - Upgrades apply additive SQLite migrations at startup. Back up `storage/` before upgrading an instance; its existing decks, groups, order, version archives, and active links are retained. Migration 006 adds nullable `parent_id`; every existing group stays at the top level, with no automatic regrouping or deletion. See [the upgrade and organization sequence](docs/automation.md#upgrading-and-organizing-existing-decks).
 - The console shell, its `/static/` assets, and API responses use `Cache-Control: no-store`. Immutable `/v/{id}/v{n}/` content keeps its existing long-lived cache policy.
+- Behind an HTTPS proxy on another machine, add its address to `FORWARDED_ALLOW_IPS` so that the console sees the request as HTTPS: the session cookie is then marked `Secure` and the same-origin check for writes matches.
 - On consoles using cp932, cp949, or another non-UTF-8 code page, `curl.exe -F` can corrupt non-ASCII deck names. This is a client encoding issue; automated registration should send UTF-8 multipart fields.
 
 ## License

@@ -154,9 +154,8 @@ There is no automatic regrouping, name cleanup, or data deletion. Follow the
 [upgrade and organization sequence](automation.md#upgrading-and-organizing-existing-decks)
 before reorganizing a live library.
 
-All parameterized application SQL stays in `server/sql/queries/queries.json`.
-The sqloader configuration key is `sqloder`; the installed package/import is
-`sqloader`, pinned in `requirements.txt`.
+All parameterized application SQL stays in `internal/db/sql/queries/queries.json`.
+The executable embeds that file and the migrations.
 
 ## Serving and caching
 
@@ -183,7 +182,6 @@ browser tests exercise actual API-backed organization, favorites migration,
 pagination, responsive layout, session renewal, and viewer races. Run:
 
 ```bash
-python -m pip install -r requirements-dev.txt
-python -m playwright install chromium
-python -m pytest -q
+go vet ./...
+go test ./...
 ```

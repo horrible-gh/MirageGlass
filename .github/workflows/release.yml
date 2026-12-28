@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      # Needed to create the release and upload its files.
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+          check-latest: true
+          cache: false
+      - name: Check that the tag matches the program version
+        run: |
+          version="$(go run . --version)"
+          if [ "$version" != "MirageGlass ${GITHUB_REF_NAME#v}" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match $version." >&2
+            exit 1
+          fi
+      - name: Build executables, checksums, and license notices
+        run: go run ./tools/release
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          --title "MirageGlass ${GITHUB_REF_NAME#v}"
+          dist/mirageglass dist/mirageglass.exe dist/SHA256SUMS dist/THIRD_PARTY_NOTICES

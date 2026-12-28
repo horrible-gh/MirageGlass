@@ -318,7 +318,9 @@ func writeJSON(w http.ResponseWriter, status int, value any) error {
 	return nil
 }
 
+// writeNoContent names a media type although there is no body, as the API always has.
 func writeNoContent(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

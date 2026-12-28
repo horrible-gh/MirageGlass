@@ -249,9 +249,13 @@ func invalidMultipart(err error) error {
 func (f *uploadForm) validate(textFields ...string) error {
 	var issues []validationIssue
 	report := func(name, kind, message string, input any) {
-		issues = append(issues, validationIssue{
+		issue := validationIssue{
 			Type: kind, Location: []any{"body", name}, Message: message, Input: input,
-		})
+		}
+		if kind == "value_error" {
+			issue.Context = map[string]any{"error": map[string]any{}}
+		}
+		issues = append(issues, issue)
 	}
 	if isFile, present := f.isFile["file"]; !isFile {
 		if !present || f.text["file"] == "" {
@@ -459,8 +463,10 @@ func (s *Server) publishUpload(form *uploadForm, deckID string, versionNo int64)
 
 func (s *Server) updateVersionNote(w http.ResponseWriter, r *http.Request, body *JSONBody) error {
 	versionNo, err := pathInt(r, "version_no")
-	if err != nil {
-		return err
+	var invalidPath *validationError
+	if errors.As(err, &invalidPath) {
+		// Problems of the path and of the body are reported together.
+		body.issues = append(invalidPath.issues, body.issues...)
 	}
 	note := body.String("note", noteMaxLength)
 	if err := body.Err(); err != nil {
